@@ -32,8 +32,8 @@ report. Rules: never request, read, print, echo, log or commit any secret value.
    prints a PID, up to 30 s), confirm this server owns the port: `kill -0 $(cat demo.pid)` succeeds and that PID is the
    recorded one or its child (`ps -o ppid= -p <pid>`); otherwise stop and tell me.
 5. Open http://127.0.0.1:8765. A headless browser needs Chromium flags --use-fake-device-for-media-stream
-   --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required. Click #start. Cold start takes 20 to 45 s
-   (#wakeSecs counts the wait). Success: #sessionStatus reads "live: talk to the avatar" and #debug contains
+   --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required. Click #start. The first start can take up to a
+   minute (#wakeSecs counts the wait). Success: #sessionStatus reads "live: talk to the avatar" and #debug contains
    "first video frame: yes". Time to first frame = seconds from the click to that text (poll every second, for at most 90 s; if it has not appeared by then, record the step as failed with the #sessionStatus and #debug text, no secrets, and go to step 7). The server log line `session s1: channel ojin-demo-<hex>, agent <id>` names the channel: record it.
 6. Greeting proof: the server log after Stop (below) is the evidence. Optional supporting evidence: worker log
    evidence/demo/worker-*.log (newest) may contain "feeding ... s of held agent audio"; its absence is not a failure. After
