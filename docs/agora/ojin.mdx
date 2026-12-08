@@ -1,0 +1,162 @@
+---
+title: Ojin (bridge)
+description: >
+  Add an Ojin avatar to a Conversational AI Platform agent by running an open-source bridge worker that joins your channel as the avatar.
+---
+
+Ojin provides real-time AI avatars that add a talking, lip-synced face to a voice agent. Ojin is not a built-in avatar vendor on the Conversational AI Platform, and you do not add an `avatar` block to your agent. Instead, you run a small open-source bridge worker next to your agent. The worker joins your channel as the avatar participant: it listens to the agent's speech, sends it to an Ojin avatar session, and publishes the avatar video and the matching audio back into the channel.
+
+<Note>
+This is a self-hosted community integration, not a managed vendor integration. You run the worker with your own Agora and Ojin keys, and both bill to your own accounts. It handles one session at a time and is intended for development and demos.
+</Note>
+
+## How it works
+
+1. Start the agent **without** an avatar. It joins the channel as its own uid (this page uses `1`) and speaks as usual.
+2. Run the bridge worker. It joins the same channel as the avatar uid (`2`), listens to the agent's audio, sends it to an Ojin avatar session, and publishes the avatar video and audio.
+3. Your client joins with its own uid (`100`), publishes the user's microphone, and **plays uid `2` only**. Do not play uid `1`: it carries the same speech earlier and unsynchronised, which causes an echo and breaks lip sync.
+
+| uid | Participant | Publishes | Client behavior |
+| --- | --- | --- | --- |
+| `1` | Conversational AI agent | Audio | Do not subscribe or play |
+| `2` | Ojin bridge worker | Avatar video and audio | Subscribe and play |
+| `100` | End user | Microphone audio | Local user |
+
+## Prerequisites
+
+- An Agora project with an App ID and App Certificate, with Conversational AI enabled.
+- An Ojin API key. Create one in the [Ojin dashboard](https://ojin.ai/signin) under **API Keys** ([guide](https://docs.ojin.ai/getting-started/authentication.md)). Also choose or create a face in the [Ojin dashboard](https://ojin.ai/dashboard) and note its config id; the bridge needs it as `OJIN_FACE_CONFIG_ID`.
+- Docker, `uv`, and the [`ojinai/agora-ojin-bridge`](https://github.com/ojinai/agora-ojin-bridge) repository: `git clone https://github.com/ojinai/agora-ojin-bridge && cd agora-ojin-bridge && uv sync`. The shortest route is `./scripts/run_demo.sh` from that README; this page is the hand-run route.
+
+## Sample configuration
+
+### 1. Create the agent without an avatar
+
+Create the agent as you normally would, with no `avatar` block. Give it the agent uid `1`, and include the end user's uid in `remote_uids`. This is the pipeline the repository uses, with the Python agent SDK (`agora-agents`, install with `uv sync --extra demo` or `pip install agora-agents`). Replace the `APP_ID`, `APP_CERTIFICATE` and `CHANNEL` placeholders with your values; the channel name must match the one you give the worker:
+
+```python
+import agora_agent as sdk
+
+APP_ID = "<your app id>"                    # placeholder
+APP_CERTIFICATE = "<your app certificate>"  # placeholder
+CHANNEL = "demo-channel"                    # any name; use the same one for the worker and your client
+
+client = sdk.Agora(area=sdk.Area.US, app_id=APP_ID, app_certificate=APP_CERTIFICATE)
+agent = (
+    sdk.Agent(client=client, turn_detection={"language": "en-US", "interrupt_duration_ms": 500})
+    .with_stt(sdk.DeepgramSTT(model="nova-3", language="en"))
+    .with_llm(sdk.OpenAI(model="gpt-4o-mini", system_messages=[{"role": "system", "content": "You are a brief assistant."}]))
+    .with_tts(sdk.MiniMaxTTS(model="speech_2_6_turbo", voice_id="English_captivating_female1", sample_rate=24000))
+    # No .with_avatar(...) call.
+)
+session = agent.create_session(channel=CHANNEL, agent_uid="1", remote_uids=["100"], idle_timeout=60)
+session.start()
+```
+
+Leave the agent's speaker lock (`with_sal`) off. In locking mode the agent locks onto the first clear voice on the user's track, and the first voice the user's microphone picks up can be the avatar's own greeting from the speakers. With the lock on, the agent can then ignore the real user. The repository leaves it off by default; `AGORA_SAL=locking` turns it on.
+
+### 2. Run the bridge worker
+
+The worker needs an RTC token for uid `2` in the same channel with the publisher role, because it publishes video and audio. Mint it from the repository root with the same channel name (it reads `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE` from `.env`, and prints only the token, valid 600 s):
+
+```bash
+uv run python scripts/mint_rtc_token.py <channel_name> 2
+```
+
+Build the image once from the repository root:
+
+```bash
+docker build --platform linux/amd64 -t ojin-agora-worker:amd64 -f docker/Dockerfile .
+```
+
+Then run it, with the same channel as the agent:
+
+```bash
+docker run --rm --platform linux/amd64 \
+  -e WORKER_MODE=bridge \
+  -e AGORA_APP_ID=<app_id> \
+  -e AGORA_CHANNEL=<channel_name> \
+  -e AGORA_UID=2 \
+  -e AGORA_TOKEN=<rtc_token_for_uid_2> \
+  -e WORKER_AGENT_UID=1 \
+  -e WORKER_MAX_SECONDS=600 \
+  -e OJIN_API_KEY=<ojin_api_key> \
+  ojin-agora-worker:amd64
+```
+
+Add `-e OJIN_FACE_CONFIG_ID=<ojin_face_id>` (required: the config id of an Ojin face). `WORKER_MAX_SECONDS` matters: the worker stops after 25 seconds unless you raise it. It also stops on its own about four seconds after the agent leaves the channel. Without `OJIN_WS_URL` the worker connects to `wss://models.ojin.ai/realtime`.
+
+The tested path is the repository's `scripts/demo_server.py`, which creates the agent, mints the tokens and starts the worker container for you, and serves a browser page that plays uid `2` only. Only that path has been run live. The `docker run` command above was also run by hand on 7 Dec 2026 against a live channel (image built from the repository's Dockerfile): the worker joined as uid 2, opened the Ojin session when the end user's uid joined, and published avatar video (845 frames, 400x720) and audio, with the first video frame in the browser about 14 seconds after the user joined. Until a client joins or the agent first speaks, the worker only listens and logs `BRIDGE_LISTENING`; nothing is published. The agent speaks its greeting after the user joins, so start the worker, then the agent, then join as the user.
+
+### 3. Play uid 2 only in the client
+
+With the Agora Web SDK, subscribe to the avatar uid and ignore everyone else:
+
+```javascript
+const AVATAR_UID = "2";
+const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+
+client.on("user-published", async (user, mediaType) => {
+  if (String(user.uid) !== AVATAR_UID) return; // never play the agent (uid 1)
+  await client.subscribe(user, mediaType);
+  if (mediaType === "video") user.videoTrack.play(videoElement);
+  if (mediaType === "audio") user.audioTrack.play();
+});
+
+await client.join(APP_ID, CHANNEL, USER_TOKEN, 100);
+const mic = await AgoraRTC.createMicrophoneAudioTrack();
+await client.publish([mic]);
+```
+
+## Key parameters
+
+<ParameterList title="Bridge worker (environment variables)" required={true}>
+  <Parameter name="WORKER_MODE" type="string" required={true}>
+    Set to `bridge`. The default mode is a capture tool used for debugging.
+  </Parameter>
+  <Parameter name="AGORA_APP_ID" type="string" required={true}>
+    Your Agora App ID.
+  </Parameter>
+  <Parameter name="AGORA_CHANNEL" type="string" required={true}>
+    The channel the agent is in.
+  </Parameter>
+  <Parameter name="AGORA_UID" type="string" required={true}>
+    The uid the worker joins with, and the only uid your client plays. It must differ from the agent uid and every user uid in the channel.
+  </Parameter>
+  <Parameter name="AGORA_TOKEN" type="string" required={true}>
+    An RTC token for the channel and the worker uid with publish rights.
+  </Parameter>
+  <Parameter name="WORKER_AGENT_UID" type="string" required={false}>
+    The uid of the agent whose audio the worker listens to. The default is `1`.
+  </Parameter>
+  <Parameter name="OJIN_API_KEY" type="string" required={true}>
+    Your Ojin API key. Pass it through the environment, and keep it out of logs and shell history you share.
+  </Parameter>
+  <Parameter name="OJIN_FACE_CONFIG_ID" type="string" required={true}>
+    The ID of the Ojin avatar face to render. Required. Choose or create a face in the Ojin dashboard and copy its config id.
+  </Parameter>
+  <Parameter name="OJIN_WS_URL" type="string" required={false}>
+    The Ojin realtime endpoint. The default is `wss://models.ojin.ai/realtime`.
+  </Parameter>
+  <Parameter name="WORKER_MAX_SECONDS" type="number" required={false}>
+    How long the worker runs before it leaves the channel. The default is `25`, which is too short for a conversation.
+  </Parameter>
+  <Parameter name="WORKER_AUDIO_DELAY_MS" type="number" required={false}>
+    Delays the published audio relative to the video to line up lip sync. The default is `140`, chosen by eye in one test.
+  </Parameter>
+</ParameterList>
+
+## Behavior and limits
+
+- **Idle sessions.** The Ojin session is closed after 25 seconds without avatar speech and reopened as soon as the user starts speaking (or, failing that, on the agent's next reply). In live runs the reply after a quiet stretch came 4 to 16 seconds after the user stopped speaking, because the reopen takes 4 to 13 seconds. Replies inside a running conversation are faster.
+- **Start-up time.** The Ojin session opens when a user joins or the agent first speaks, and takes about 20 seconds. The first start can take up to about 45 seconds. The agent's greeting is held until the avatar is ready, so it is delayed, not lost.
+- **Interruptions.** When the user speaks over the avatar, the worker cancels the avatar's current utterance and the avatar returns to an idle face. The agent's speaker lock is off (see step 1), so keyboard noise near the microphone can interrupt the avatar. A cough can briefly pause the avatar, and in one test with a real cough recording it sometimes paused for about 3 seconds without resuming. This has not been tuned.
+- **Audio only.** The avatar speaks the agent's audio. There is no text path to Ojin.
+- **Single session, local.** One session at a time, with no authentication, hosting or scaling. The worker is Linux only, so on macOS it runs in an emulated `linux/amd64` container, which lowers the frame rate (about 22 to 24 fps was observed against 25 published).
+- **Not measured.** Long sessions (the demo caps a session at 10 minutes), other browsers, a native Linux run, the Ojin production service, and the cost per minute have not been checked.
+- **Licence of the Agora server SDK.** The worker uses Agora's Python server SDK, whose native libraries ship without licence text. Check Agora's terms before hosting the worker for other people. Running it yourself is the only use this page describes.
+- **Billing.** A session uses Conversational AI and RTC minutes in your Agora project, and credits with Ojin. Check your own plans and usage.
+
+## Support
+
+This is a community project and not an Agora-supported or Agora-listed vendor integration. Report problems as issues in [github.com/ojinai/agora-ojin-bridge](https://github.com/ojinai/agora-ojin-bridge).

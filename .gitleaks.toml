@@ -1,0 +1,13 @@
+# Test fixtures use obviously fake credentials; allow only these paths.
+title = "agora-ojin-bridge"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "fake credentials in test fixtures"
+paths = [
+  '''tests/fixtures/session_start_request\.json''',
+  '''tests/conftest\.py''',
+  '''tests/test_capture_run\.py''',
+]

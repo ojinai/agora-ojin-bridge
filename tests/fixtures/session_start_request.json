@@ -1,0 +1,23 @@
+{
+  "headers": {
+    "x-api-key": "ojin-test-key-1234567890",
+    "content-type": "application/json",
+    "user-agent": "python-requests/2.33.1"
+  },
+  "body": {
+    "avatar_id": "ojin-test",
+    "quality": "high",
+    "version": "v1",
+    "video_encoding": "H264",
+    "activity_idle_timeout": 120,
+    "area": "GLOBAL",
+    "agora_settings": {
+      "app_id": "00000000000000000000000000000000",
+      "token": "dummy-rtc-token-not-real",
+      "channel": "dummy-channel",
+      "uid": "2",
+      "enable_string_uid": false
+    },
+    "agora_agent_id": "dummy-agent-id-0001"
+  }
+}

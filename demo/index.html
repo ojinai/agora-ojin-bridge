@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ojin avatar demo</title>
+<style>
+  :root { --bg:#111418; --fg:#e8eaed; --muted:#9aa0a6; --card:#1b2026; --ok:#34a853; --warn:#f9ab00; --err:#ea4335; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f7f9; --fg:#1d2024; --muted:#5f6368; --card:#fff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .card { background: var(--card); border-radius: 10px; padding: 12px; }
+  #stage { position: relative; background:#000; border-radius:10px; aspect-ratio: 400 / 720; height: 70vh; max-width: 100%; margin: 0 auto; overflow: hidden; }
+  #avatar { width: 100%; height: 100%; }
+  #waking { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:16px; color:#fff; background:rgba(0,0,0,.6); }
+  button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 0; cursor: pointer; }
+  #start { background: var(--ok); color: #fff; } #stop { background: var(--err); color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  #error { display:none; border-left: 4px solid var(--err); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .pill { padding: 2px 8px; border-radius: 99px; background: var(--bg); color: var(--muted); font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; } td, th { text-align: left; padding: 2px 8px 2px 0; }
+  pre { margin:0; font-size:12px; color: var(--muted); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ojin avatar demo</h1>
+  <div id="stage">
+    <div id="avatar"></div>
+    <div id="waking"><div><strong>Waking up the avatar...</strong><br><span id="wakeSecs">0</span> s (the first start can take about 45 s)</div></div>
+  </div>
+  <div class="row">
+    <button id="start">Start</button>
+    <button id="stop" disabled>Stop</button>
+    <span class="pill" id="sessionStatus">no session</span>
+    <span class="pill" id="connStatus">disconnected</span>
+  </div>
+  <div class="card" id="error" role="alert"></div>
+  <div class="card">
+    <strong>uid map</strong>
+    <table>
+      <tr><td>1</td><td>Agora agent</td><td>ignored: never subscribed, never played</td></tr>
+      <tr><td>2</td><td>Ojin avatar (bridge worker)</td><td>the only uid played (video and audio)</td></tr>
+      <tr><td>100</td><td>you</td><td>microphone published</td></tr>
+    </table>
+  </div>
+  <div class="card"><strong>debug</strong>
+    <pre id="debug">idle</pre>
+  </div>
+</main>
+
+<!-- Agora Web SDK 4.24.9, vendored (see docs/demo.md) so the page works offline from the CDN. -->
+<script src="vendor/AgoraRTC_N-4.24.9.js"></script>
+<script>
+"use strict";
+// Client rule (docs/no-vendor-route.md): play uid 2 only. uid 1 (the agent) is never subscribed and never rendered.
+const PLAY_UID = "2";
+const $ = (id) => document.getElementById(id);
+
+let client = null, micTrack = null, sessionId = null, wakeTimer = null, statsTimer = null, wakeStart = 0;
+let firstFrame = false, lastFrames = 0, lastT = 0, fps = 0;
+const present = new Set();   // uids seen in the channel (for the debug panel only)
+let avatarUser = null;
+let starting = false;
+
+function setError(msg) { const e = $("error"); e.textContent = msg || ""; e.style.display = msg ? "block" : "none"; }
+function setSession(t) { $("sessionStatus").textContent = t; }
+function setConn(t) { $("connStatus").textContent = t; }
+function setWaking(on) {
+  $("waking").style.display = on ? "flex" : "none";
+  clearInterval(wakeTimer);
+  if (on) { wakeStart = Date.now(); wakeTimer = setInterval(() => { $("wakeSecs").textContent = Math.round((Date.now() - wakeStart) / 1000); }, 500); }
+}
+function renderDebug() {
+  $("debug").textContent =
+    "uids present: " + ([...present].sort().join(", ") || "none") + "\n" +
+    "playing uid: " + (avatarUser ? PLAY_UID : "none") + "\n" +
+    "first video frame: " + (firstFrame ? "yes" : "no") + "\n" +
+    "video fps: " + fps.toFixed(1) + "\n" +
+    "session: " + (sessionId || "none");
+}
+
+async function onPublished(user, mediaType) {
+  // The only place a remote track is subscribed or played. Anything but PLAY_UID is ignored outright.
+  if (String(user.uid) !== PLAY_UID) { renderDebug(); return; }
+  await client.subscribe(user, mediaType);
+  avatarUser = user;
+  if (mediaType === "video") {
+    user.videoTrack.play($("avatar"));
+    if (user.videoTrack.on) user.videoTrack.on("first-frame-decoded", onFirstFrame);
+  } else if (mediaType === "audio") {
+    user.audioTrack.play();
+  }
+  renderDebug();
+}
+
+function onFirstFrame() {
+  if (firstFrame) return;
+  firstFrame = true; setWaking(false); setSession("live: talk to the avatar"); renderDebug();
+}
+
+function pollStats() {
+  const t = avatarUser && avatarUser.videoTrack;
+  if (!t || !t.getStats) { renderDebug(); return; }
+  const s = t.getStats();
+  const frames = s.receiveFrames || 0, now = performance.now();
+  if (lastT && now > lastT) fps = Math.max(0, (frames - lastFrames) * 1000 / (now - lastT));
+  if (s.receiveFrameRate) fps = s.receiveFrameRate;
+  lastFrames = frames; lastT = now;
+  if (!firstFrame && (frames > 0 || s.receiveFrameRate > 0)) onFirstFrame();  // fallback if the event name differs
+  renderDebug();
+}
+
+async function start() {
+  if (starting || client) return;
+  starting = true; setError(""); $("start").disabled = true;
+  firstFrame = false; fps = 0; lastFrames = 0; lastT = 0; avatarUser = null; present.clear();
+  try {
+    setSession("starting the session (agent and avatar worker)...");
+    const r = await fetch("/api/session", { method: "POST" });
+    if (!r.ok) {
+      let d = ""; try { d = (await r.json()).detail || ""; } catch (_) {}
+      throw new Error("server said " + r.status + (d ? ": " + d : ""));
+    }
+    const s = await r.json();
+    sessionId = s.session_id; setSession("session " + sessionId + ": joining..."); $("stop").disabled = false;
+    client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+    client.on("connection-state-change", (cur) => setConn(cur.toLowerCase()));
+    client.on("user-joined", (u) => { present.add(String(u.uid)); renderDebug(); });
+    client.on("user-left", (u) => { present.delete(String(u.uid)); if (String(u.uid) === PLAY_UID) avatarUser = null; renderDebug(); });
+    client.on("user-published", onPublished);
+    client.on("exception", (e) => console.warn("agora exception", e && e.code));
+    await client.join(s.app_id, s.channel, s.token, s.uid);
+    (client.remoteUsers || []).forEach((u) => present.add(String(u.uid)));
+    micTrack = await AgoraRTC.createMicrophoneAudioTrack();
+    await client.publish([micTrack]);
+    setWaking(true); setSession("session " + sessionId + ": waking up the avatar");
+    statsTimer = setInterval(pollStats, 1000);
+    renderDebug();
+  } catch (e) {
+    setError("Could not start: " + (e && e.message ? e.message : e));
+    await stop(true);
+  } finally {
+    starting = false;
+  }
+}
+
+async function stop(keepError) {
+  $("stop").disabled = true; setWaking(false); clearInterval(statsTimer);
+  const sid = sessionId; sessionId = null;
+  try { if (micTrack) { micTrack.stop(); micTrack.close(); } } catch (_) {}
+  micTrack = null;
+  try { if (client) await client.leave(); } catch (_) {}
+  client = null; avatarUser = null; $("avatar").innerHTML = ""; setConn("disconnected");
+  if (sid) {
+    try {
+      const r = await fetch("/api/session/" + encodeURIComponent(sid) + "/stop", { method: "POST" });
+      if (!r.ok && !keepError) setError("Stop failed on the server (" + r.status + "); check docker ps.");
+    } catch (e) { if (!keepError) setError("Stop request failed: " + e.message); }
+  }
+  setSession("no session"); $("start").disabled = false; renderDebug();
+}
+
+window.addEventListener("beforeunload", () => {
+  if (sessionId) navigator.sendBeacon("/api/session/" + encodeURIComponent(sessionId) + "/stop");
+});
+$("start").addEventListener("click", start);
+$("stop").addEventListener("click", () => stop(false));
+renderDebug();
+</script>
+</body>
+</html>

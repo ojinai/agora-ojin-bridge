@@ -1,0 +1,15 @@
+{
+  "title": "AI Avatar",
+  "pages": [
+    "index",
+    "akool",
+    "anam",
+    "generic",
+    "heygen",
+    "lemonslice",
+    "ojin",
+    "protoface",
+    "tavus"
+  ],
+  "_draft": "DRAFT: add \"ojin\" to pages in AgoraIO/docs-portal avatar/meta.json (alphabetical position shown); remove this key."
+}
