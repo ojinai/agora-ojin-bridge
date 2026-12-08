@@ -17,8 +17,8 @@ realtime endpoint (default `wss://models.ojin.ai/realtime`). `./scripts/run_demo
 # or by hand: AGORA_CAPTURE_APPROVED=yes uv run python scripts/demo_server.py --live
 ```
 
-Open <http://127.0.0.1:8765>, click Start, allow the microphone, wait for the avatar (the first start takes up to about
-45 s: "waking up" is shown until the first video frame of uid 2 arrives), then talk. The agent greets you first. Stop
+Open <http://127.0.0.1:8765>, click Start, allow the microphone, wait for the avatar ("waking up" is shown until it appears; the first start can take up to a
+minute), then talk. The agent greets you first. Stop
 ends the session; so does closing the tab, Ctrl+C on the server, or the 10-minute session limit. Worker log:
 `evidence/demo/worker-<time>.log`. Without `--live` and the approval variable the script only prints what it would do.
 
@@ -58,7 +58,7 @@ usage dashboard first. One session at a time, at most 10 minutes (token and work
 - Barge-in: when you speak over the avatar the worker cancels the Ojin utterance and the avatar goes back to its idle
   face (details and knobs in `no-vendor-route.md`). Unit-tested with fakes only; not yet checked live. Check the worker
   log for `barge_in reason=...` lines and `interruptions` in the SUMMARY. Disable with `WORKER_BARGE_IN=0`.
-- First wake takes up to about 45 s (Ojin cold start); the agent's greeting is held and played once ready.
+- The first start can take up to a minute; the avatar greets you once it's ready.
 - The worker runs as an emulated x86 container (`linux/amd64`) on Apple silicon, so frame rate and latency are worse
   than native; about 22 to 24 fps was seen in the live test.
 - Audio comes from the agent's speech only (no text path). Local, single-user: not a deployment.

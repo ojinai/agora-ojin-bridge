@@ -120,7 +120,7 @@ If a container is left, run `docker rm -f <id>`. The Agora agent is a separate r
 
 - **Local, one session at a time.** Bound to `127.0.0.1`, no authentication, no hosting or scaling.
 - **Faces.** Only a small number of Ojin faces have been run; others are untested.
-- **Cold start.** About 20 s, the first start up to about 45 s. The greeting is held until the avatar is ready.
+- **Start-up.** The first start can take up to a minute; the avatar greets you once it's ready.
 - **Idle gap.** The Ojin session closes after 25 s without avatar speech and reopens when you talk; the first reply after a quiet stretch took 4 to 16 s (7 Dec 2026, five measurements).
 - **Barge-in.** Talking over the avatar cancels its utterance. A cough can pause the agent for a few seconds. Agora's speaker lock is off by default (`AGORA_SAL=locking` turns it on; it ignored a person's first questions on 7 Dec 2026).
 - **Frame rate.** On Apple silicon 22 to 24 fps was seen (25 published); audio is delayed 140 ms to match the video.
