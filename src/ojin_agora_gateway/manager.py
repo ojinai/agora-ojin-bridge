@@ -20,6 +20,11 @@ from .sessions import Busy
 
 log = logging.getLogger("ojin_agora_gateway")
 
+# Exit code of a bridge worker that gave up because its Ojin session never became ready (wrong key or config id,
+# service unreachable, ...). The demo server turns it into a short message for the page; the details stay in the
+# worker log.
+OJIN_FAILED_EXIT = 3
+
 
 @dataclass(frozen=True)
 class SessionConfig:
@@ -75,6 +80,10 @@ class Session:
 
     def worker_alive(self) -> bool:
         return self.worker.poll() is None
+
+    def worker_exit_code(self) -> int | None:
+        """The worker's exit code, or None while it is still running."""
+        return self.worker.poll()
 
 
 class SessionManager:

@@ -229,11 +229,13 @@ def run_bridge(cfg: WorkerConfig, sdk: Any = None, client_factory=None, log=None
         holder["pump"] = pump
         log("BRIDGE_LISTENING joined; the ojin session opens when a client joins or the agent first speaks")
         agent_seen = ready_logged = client_seen = False
+        holder["gave_up"] = False
         while time.monotonic() - t0 < cfg.max_seconds:
             await asyncio.sleep(0.2)
             sink.flush()
             if pump.gave_up:
                 log(f"giving up: ojin session never became ready ({pump.error})")
+                holder["gave_up"] = True
                 break
             if not client_seen and users - {cfg.agent_uid, cfg.uid}:
                 client_seen = True  # one-shot: later drops (idle, stale) reopen on the next agent turn instead
@@ -265,6 +267,7 @@ def run_bridge(cfg: WorkerConfig, sdk: Any = None, client_factory=None, log=None
         "agent_frames": obs.frames_seen,
         "turns": pump.turns,
         "ojin_error": pump.error,
+        "ojin_gave_up": holder.get("gave_up", False),
         "ojin_opens": pump.opens,
         "ojin_stale": pump.stale_count,
         "held_audio_dropped_s": round(pump.held_dropped_bytes / (cfg.sample_rate * 2), 1),
