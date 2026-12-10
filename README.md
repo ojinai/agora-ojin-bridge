@@ -72,7 +72,7 @@ This starts paid Agora and Ojin sessions for a minute or two; that is expected.
 
 - **Agora App ID and App Certificate:** in the [Agora console](https://console.agora.io), create or open a project with Conversational AI enabled ([guide](https://docs.agora.io/en/conversational-ai/get-started/manage-agora-account), [quickstart](https://docs.agora.io/en/conversational-ai/get-started/quickstart)). The demo uses Agora-managed STT, TTS and LLM. Check Agora pricing first.
 - **Ojin API key:** create one under **API Keys** at <https://ojin.ai/signin> ([guide](https://docs.ojin.ai/getting-started/authentication.md); shown once). Set it as `OJIN_API_KEY`.
-- **Ojin face (required):** there is no default. Choose or create a face in the [Ojin dashboard](https://ojin.ai/dashboard) ([models docs](https://docs.ojin.ai/models/human-presence.md)), copy its config id and set it as `OJIN_FACE_CONFIG_ID`.
+- **Ojin face (required):** there is no default. Choose or create a face in the [Ojin dashboard](https://ojin.ai/dashboard) ([models docs](https://docs.ojin.ai/models/human-presence.md)), copy its **Model Config ID** (Human Portrait or Human Presence, **Configs**) and set it as `OJIN_FACE_CONFIG_ID`. This is the model API's configuration ID, not the ID of a Human Agent.
 
 ## Quickstart
 
