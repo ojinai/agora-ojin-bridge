@@ -1,6 +1,6 @@
 # agora-ojin-bridge
 
-Put an Ojin avatar on an Agora Conversational AI agent: a local server, one Docker container and a browser page with a talking, lip-synced avatar. It is a self-hosted community prototype, not a hosted service. (Python package `ojin-agora-gateway`, image `ojin-agora-worker`.)
+Put an Ojin avatar on an Agora Conversational AI agent: a local server, one Docker container and a browser page with a talking, lip-synced avatar. It is self-hosted: you run it yourself with your own Agora and Ojin keys, each billed to your account. It works with Agora Conversational AI on production Ojin: a full spoken conversation with the avatar has passed end to end. (Python package `ojin-agora-gateway`, image `ojin-agora-worker`.)
 
 ## Try it with your coding agent
 
@@ -72,7 +72,7 @@ This starts paid Agora and Ojin sessions for a minute or two; that is expected.
 
 - **Agora App ID and App Certificate:** in the [Agora console](https://console.agora.io), create or open a project with Conversational AI enabled ([guide](https://docs.agora.io/en/conversational-ai/get-started/manage-agora-account), [quickstart](https://docs.agora.io/en/conversational-ai/get-started/quickstart)). The demo uses Agora-managed STT, TTS and LLM. Check Agora pricing first.
 - **Ojin API key:** create one under **API Keys** at <https://ojin.ai/signin> ([guide](https://docs.ojin.ai/getting-started/authentication.md); shown once). Set it as `OJIN_API_KEY`.
-- **Ojin face (required):** there is no default. Choose or create a face in the [Ojin dashboard](https://ojin.ai/dashboard) ([models docs](https://docs.ojin.ai/models/human-presence.md)), copy its config id and set it as `OJIN_FACE_CONFIG_ID`.
+- **Ojin face (required):** there is no default. Choose or create a face in the [Ojin dashboard](https://ojin.ai/dashboard) ([models docs](https://docs.ojin.ai/models/human-presence.md)), copy its **Model Config ID** (Human Portrait or Human Presence, **Configs**) and set it as `OJIN_FACE_CONFIG_ID`. This is the model API's configuration ID, not the ID of a Human Agent.
 
 ## Quickstart
 
@@ -119,14 +119,14 @@ If a container is left, run `docker rm -f <id>`. The Agora agent is a separate r
 ## Known limits
 
 - **Local, one session at a time.** Bound to `127.0.0.1`, no authentication, no hosting or scaling.
-- **Faces.** Only a small number of Ojin faces have been run; others are untested.
+- **Faces.** Only a small number of Ojin faces have been run so far.
 - **Start-up.** The first start can take up to a minute; the avatar greets you once it's ready.
 - **Idle gap.** The Ojin session closes after 25 s without avatar speech and reopens when you talk; the first reply after a quiet stretch took 4 to 16 s (7 Dec 2026, five measurements).
 - **Barge-in.** Talking over the avatar cancels its utterance. A cough can pause the agent for a few seconds. Agora's speaker lock is off by default (`AGORA_SAL=locking` turns it on; it ignored a person's first questions on 7 Dec 2026).
 - **Frame rate.** On Apple silicon 22 to 24 fps was seen (25 published); audio is delayed 140 ms to match the video.
 - **Audio only.** No text path.
 - **Vendor route is dead.** Agora's `generic` avatar vendor never receives the agent's TTS audio, so `vendor.py` and the capture stub are kept only for the record.
-- **Unmeasured.** Sessions beyond 10 minutes, other browsers, native Linux and cost per minute. A session uses Agora ConvoAI and RTC minutes plus Ojin credits.
+- **Not yet measured.** Sessions beyond 10 minutes, other browsers, native Linux and cost per minute. A session uses Agora ConvoAI and RTC minutes plus Ojin credits.
 - **Agora SDK licence.** The server SDK's native libraries ship no licence text; this matters only if you host this for others.
 
 ## Tests and layout
@@ -144,4 +144,4 @@ uv run python scripts/check_demo.py    # offline check of the browser page
 
 ## Licence and status
 
-BSD 2-Clause (see LICENSE). Ojin is not an Agora avatar vendor; this is a community project that works alongside Agora's Conversational AI Platform.
+BSD 2-Clause (see LICENSE). It works alongside Agora's Conversational AI Platform; the avatar joins the channel as a participant.
