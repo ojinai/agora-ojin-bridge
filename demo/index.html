@@ -103,7 +103,10 @@ async function onPublished(user, mediaType) {
 async function checkWorker(sid) {
   try {
     const r = await fetch("/api/session/" + encodeURIComponent(sid) + "/status");
-    if (!r.ok || sid !== sessionId || firstFrame) return;
+    if (sid !== sessionId || firstFrame) return;
+    // 404: the server already cleaned the session up (another tab or request reaped its dead worker).
+    if (r.status === 404) { await fail("The session ended before the avatar appeared; see the worker log."); return; }
+    if (!r.ok) return;
     const s = await r.json();
     if (s.state === "ended") await fail(s.error || "The avatar worker stopped before the avatar appeared.");
   } catch (_) {}  // a failed poll is not a failed session; the next tick asks again

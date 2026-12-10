@@ -175,3 +175,18 @@ def test_page_shows_the_ojin_failure_instead_of_waking_up_for_ever():
     assert OJIN_FAILED_MESSAGE in r["session"] and r["error"] == OJIN_FAILED_MESSAGE
     assert r["waking"] == "none" and r["stopCalls"] == 1 and r["left"] and r["startEnabled"]
     assert not f.manager.sessions  # the page stopped the session, so nothing is left running
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_page_shows_a_message_when_another_request_reaped_the_dead_session_first():
+    import subprocess
+
+    app, f = cd.make_fake_app()
+    f.spawner.alive, f.spawner.exit_code = False, OJIN_FAILED_EXIT
+    with cd.serve(app) as base:
+        out = subprocess.run(
+            ["node", str(cd.HARNESS), str(cd.INDEX), base, "session-reaped"], capture_output=True, text=True, timeout=60
+        )
+    assert out.returncode == 0, out.stderr[-400:]
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    assert "ended before the avatar appeared" in r["error"] and r["waking"] == "none" and r["startEnabled"]

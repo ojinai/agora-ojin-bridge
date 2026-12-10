@@ -33,7 +33,8 @@ const ctx = {
 vm.createContext(ctx); vm.runInContext(src, ctx);
 (async () => {
   await el("start").listeners.click();
-  if (scenario === "worker-fails") {
+  if (scenario === "worker-fails" || scenario === "session-reaped") {
+    if (scenario === "session-reaped") await fetch(base + "/api/health");   // another client reaps the dead worker first
     await new Promise((r) => setTimeout(r, 2600));   // one status poll (every 2 s)
     console.log(JSON.stringify({ session: els.sessionStatus.textContent, error: els.error.textContent,
       waking: els.waking.style.display, stopCalls: log.stopCalls, left: log.left, startEnabled: !els.start.disabled }));
