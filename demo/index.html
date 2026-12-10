@@ -65,6 +65,7 @@ let firstFrame = false, lastFrames = 0, lastT = 0, fps = 0;
 const present = new Set();   // uids seen in the channel (for the debug panel only)
 let avatarUser = null;
 let starting = false;
+let failTimer = null;
 
 function setError(msg) { const e = $("error"); e.textContent = msg || ""; e.style.display = msg ? "block" : "none"; }
 function setSession(t) { $("sessionStatus").textContent = t; }
@@ -97,8 +98,25 @@ async function onPublished(user, mediaType) {
   renderDebug();
 }
 
+// While waiting for the avatar, ask the server whether the worker has already given up (for example a config id
+// that does not exist for the key), and show its short message instead of waiting for ever.
+async function checkWorker(sid) {
+  try {
+    const r = await fetch("/api/session/" + encodeURIComponent(sid) + "/status");
+    if (!r.ok || sid !== sessionId || firstFrame) return;
+    const s = await r.json();
+    if (s.state === "ended") await fail(s.error || "The avatar worker stopped before the avatar appeared.");
+  } catch (_) {}  // a failed poll is not a failed session; the next tick asks again
+}
+async function fail(msg) {
+  clearInterval(failTimer);
+  await stop(true);
+  setError(msg); setSession("failed: " + msg);
+}
+
 function onFirstFrame() {
   if (firstFrame) return;
+  clearInterval(failTimer);
   firstFrame = true; setWaking(false); setSession("live: talk to the avatar"); renderDebug();
 }
 
@@ -139,6 +157,8 @@ async function start() {
     await client.publish([micTrack]);
     setWaking(true); setSession("session " + sessionId + ": waking up the avatar");
     statsTimer = setInterval(pollStats, 1000);
+    const watched = sessionId;
+    failTimer = setInterval(() => checkWorker(watched), 2000);
     renderDebug();
   } catch (e) {
     setError("Could not start: " + (e && e.message ? e.message : e));
@@ -149,7 +169,7 @@ async function start() {
 }
 
 async function stop(keepError) {
-  $("stop").disabled = true; setWaking(false); clearInterval(statsTimer);
+  $("stop").disabled = true; setWaking(false); clearInterval(statsTimer); clearInterval(failTimer);
   const sid = sessionId; sessionId = null;
   try { if (micTrack) { micTrack.stop(); micTrack.close(); } } catch (_) {}
   micTrack = null;

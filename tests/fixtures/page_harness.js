@@ -1,7 +1,8 @@
 // Runs demo/index.html's inline script in a Node vm with a fake DOM and a fake Agora SDK, against a real local server.
 // usage: node page_harness.js <index.html> <base_url>; prints one JSON line with what the page did.
 const fs = require("fs"), vm = require("vm");
-const [html, base] = process.argv.slice(2);
+// Optional third argument "worker-fails": the avatar never appears; prints what the page shows after its status poll.
+const [html, base, scenario] = process.argv.slice(2);
 const src = fs.readFileSync(html, "utf8").split("<script>")[1].split("</script>")[0];
 const log = { subscribed: [], played: [], joined: null, published: 0, left: false, stopCalls: 0, fetches: [] };
 const els = {};
@@ -32,6 +33,12 @@ const ctx = {
 vm.createContext(ctx); vm.runInContext(src, ctx);
 (async () => {
   await el("start").listeners.click();
+  if (scenario === "worker-fails") {
+    await new Promise((r) => setTimeout(r, 2600));   // one status poll (every 2 s)
+    console.log(JSON.stringify({ session: els.sessionStatus.textContent, error: els.error.textContent,
+      waking: els.waking.style.display, stopCalls: log.stopCalls, left: log.left, startEnabled: !els.start.disabled }));
+    process.exit(0);
+  }
   const u1 = { uid: 1 }, u2 = { uid: 2 };
   handlers["user-joined"](u1); handlers["user-joined"](u2);
   await handlers["user-published"](u1, "audio");

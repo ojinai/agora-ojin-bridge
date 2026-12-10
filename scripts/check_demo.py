@@ -72,11 +72,11 @@ class FakeMinter:
 
 class FakeSpawner:
     def __init__(self):
-        self.spawned, self.stopped, self.alive = [], [], True
+        self.spawned, self.stopped, self.alive, self.exit_code = [], [], True, 0
 
     def spawn(self, env, name):
         self.spawned.append((env, name))
-        return SimpleNamespace(poll=lambda: None if self.alive else 0)
+        return SimpleNamespace(poll=lambda: None if self.alive else self.exit_code)
 
     def stop(self, name):
         self.stopped.append(name)

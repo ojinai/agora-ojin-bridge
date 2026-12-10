@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from ojin_agora_gateway.demo_server import OJIN_FAILED_MESSAGE, WORKER_STOPPED_MESSAGE
+from ojin_agora_gateway.manager import OJIN_FAILED_EXIT
+
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("check_demo", ROOT / "scripts" / "check_demo.py")
 cd = importlib.util.module_from_spec(spec)
@@ -117,3 +120,58 @@ def test_page_logic_in_node_never_subscribes_or_plays_uid_1():
         errs, result = cd.check_node(base)
     assert errs == []
     assert {s["uid"] for s in result["subscribed"]} == {"2"}
+
+
+def test_status_says_running_while_the_worker_lives():
+    c, _ = client()
+    sid = c.post("/api/session").json()["session_id"]
+    assert c.get(f"/api/session/{sid}/status").json() == {"state": "running", "error": None}
+    assert c.get("/api/session/nope/status").status_code == 404
+
+
+def test_status_names_an_ojin_failure_without_secrets_and_keeps_the_session_for_stop():
+    c, f = client()
+    sid = c.post("/api/session").json()["session_id"]
+    f.spawner.alive, f.spawner.exit_code = False, OJIN_FAILED_EXIT
+    r = c.get(f"/api/session/{sid}/status")
+    body = r.json()
+    assert body["state"] == "ended" and body["error"] == OJIN_FAILED_MESSAGE
+    assert cd.FAKE_OJIN_KEY not in r.text and cd.FAKE_CERT not in r.text and "worker-token" not in r.text
+    assert c.post(f"/api/session/{sid}/stop").status_code == 200  # still there, so the page can stop it
+
+
+def test_status_for_any_other_exit_is_a_generic_message():
+    c, f = client()
+    sid = c.post("/api/session").json()["session_id"]
+    f.spawner.alive, f.spawner.exit_code = False, 137
+    body = c.get(f"/api/session/{sid}/status").json()
+    assert body == {"state": "ended", "error": WORKER_STOPPED_MESSAGE}
+
+
+def test_worker_main_exits_with_the_ojin_failure_code(monkeypatch):
+    from ojin_agora_gateway import bridge_worker, worker
+
+    env = {"AGORA_APP_ID": "a", "AGORA_TOKEN": "t", "AGORA_CHANNEL": "c", "AGORA_UID": "2", "WORKER_MODE": "bridge"}
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(bridge_worker, "run_bridge", lambda cfg: {"ojin_gave_up": True})
+    assert worker.main() == OJIN_FAILED_EXIT
+    monkeypatch.setattr(bridge_worker, "run_bridge", lambda cfg: {"ojin_gave_up": False})
+    assert worker.main() == 0
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_page_shows_the_ojin_failure_instead_of_waking_up_for_ever():
+    import subprocess
+
+    app, f = cd.make_fake_app()
+    f.spawner.alive, f.spawner.exit_code = False, OJIN_FAILED_EXIT
+    with cd.serve(app) as base:
+        out = subprocess.run(
+            ["node", str(cd.HARNESS), str(cd.INDEX), base, "worker-fails"], capture_output=True, text=True, timeout=60
+        )
+    assert out.returncode == 0, out.stderr[-400:]
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    assert OJIN_FAILED_MESSAGE in r["session"] and r["error"] == OJIN_FAILED_MESSAGE
+    assert r["waking"] == "none" and r["stopCalls"] == 1 and r["left"] and r["startEnabled"]
+    assert not f.manager.sessions  # the page stopped the session, so nothing is left running

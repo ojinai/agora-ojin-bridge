@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .manager import SessionConfig, SessionManager
+from .manager import OJIN_FAILED_EXIT, SessionConfig, SessionManager
 from .sessions import Busy
 
 log = logging.getLogger("ojin_agora_gateway.demo")
@@ -31,6 +31,11 @@ WORKER_UID = 2
 TOKEN_TTL_S = 600
 ALLOWED_HOSTS = ("127.0.0.1", "localhost", "testserver")
 GREETING = "Hello! I am Max. What would you like to talk about?"
+OJIN_FAILED_MESSAGE = (
+    "The Ojin session could not start. Check OJIN_API_KEY and OJIN_FACE_CONFIG_ID (it must exist for that key); "
+    "details are in the worker log."
+)
+WORKER_STOPPED_MESSAGE = "The avatar worker stopped before the avatar appeared; see the worker log."
 SYSTEM_PROMPT = "You are Max, a friendly assistant. Keep every answer to one or two short sentences."
 
 
@@ -124,6 +129,18 @@ def create_app(
             }
         finally:
             lock.release()
+
+    @app.get("/api/session/{session_id}/status")
+    def session_status(session_id: str) -> dict[str, Any]:
+        """Is the worker still running? A fixed, secret-free message says why not. The session stays until stopped."""
+        session = manager.sessions.get(session_id)
+        if session is None:
+            raise HTTPException(404, "unknown session")
+        code = session.worker_exit_code()
+        if code is None:
+            return {"state": "running", "error": None}
+        log.info("session %s: worker exited with code %s", session_id, code)
+        return {"state": "ended", "error": OJIN_FAILED_MESSAGE if code == OJIN_FAILED_EXIT else WORKER_STOPPED_MESSAGE}
 
     @app.post("/api/session/{session_id}/stop")
     def stop_session(session_id: str) -> dict[str, Any]:

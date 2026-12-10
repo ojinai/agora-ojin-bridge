@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .manager import OJIN_FAILED_EXIT
+
 SAMPLE_RATE = 16000
 
 
@@ -304,7 +306,9 @@ def main() -> int:
     if cfg.mode == "bridge":
         from .bridge_worker import run_bridge
 
-        run_bridge(cfg)
+        summary = run_bridge(cfg)
+        if summary.get("ojin_gave_up"):
+            return OJIN_FAILED_EXIT  # lets the demo server tell the page why there is no avatar
     elif cfg.mode == "capture":
         run_capture(cfg)
     else:
