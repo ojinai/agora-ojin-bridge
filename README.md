@@ -38,7 +38,7 @@ report. Rules: never request, read, print, echo, log or commit any secret value.
 6. Greeting proof: the server log after Stop (below) is the evidence. Optional supporting evidence: worker log
    evidence/demo/worker-*.log (newest) may contain "feeding ... s of held agent audio"; its absence is not a failure. After
    Stop (step 7) the server log also shows "agent history ... assistant: 'Hello..." with the agent's greeting.
-7. Stay live for 30 s after the first frame so the greeting plays, then click #stop (it is disabled until the server returns a session id, so wait until it is enabled; if the start
+7. If a first frame appeared, stay live for 30 s after it so the greeting plays, then click #stop; if none appeared (step 5 timed out), click #stop immediately, with no wait (#stop is disabled until the server returns a session id, so wait until it is enabled; if the start
    failed and it never enables, kill the server by its recorded PID instead). Check `docker ps -a --filter ancestor=ojin-agora-worker:amd64` lists nothing. Then verify the Agora
    agent separately: the server log from Stop must show the agent's leave call succeeding (an httpx line for
    `.../agents/<id>/leave` with a 2xx status) and no "teardown step failed" warning; the "agent history" lines come
