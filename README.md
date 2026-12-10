@@ -17,8 +17,8 @@ report. Rules: never request, read, print, echo, log or commit any secret value.
 2. Prerequisites: uv provides Python 3.11+ itself (uv sync fetches it), so only stop, and tell me how to install it,
    if `uv --version`, `docker info`, `git --version` or `command -v lsof` fails. Do not check the system python3.
 3. Keys stay out of this conversation. Tell me to run `cp .env.example .env` myself in the clone, fill in
-   AGORA_APP_ID, AGORA_APP_CERTIFICATE, OJIN_API_KEY and OJIN_FACE_CONFIG_ID locally (README section "Get your keys"
-   says where they come from), and say when it is done. Wait for that. Never open, cat or print .env. Then check only that the NAMES are
+   AGORA_APP_ID, AGORA_APP_CERTIFICATE, OJIN_API_KEY and OJIN_FACE_CONFIG_ID locally (the section "Get your keys" of README.md in the clone, below this prompt,
+   says where each one comes from), and say when it is done. Wait for that. Never open, cat or print .env. Then check only that the NAMES are
    set: `for n in AGORA_APP_ID AGORA_APP_CERTIFICATE OJIN_API_KEY OJIN_FACE_CONFIG_ID; do grep -Eq "^(export )?$n=[\"']?[^\"'[:space:]]" .env && echo "$n set" ||
    echo "$n MISSING"; done`. If any is MISSING (a missing or empty value, including "" or ''), tell me which name and wait again.
 4. Check port 8765 is free first: `lsof -nP -iTCP:8765 -sTCP:LISTEN` must print nothing; if something is listening, stop and
@@ -38,7 +38,7 @@ report. Rules: never request, read, print, echo, log or commit any secret value.
 6. Greeting proof: the server log after Stop (below) is the evidence. Optional supporting evidence: worker log
    evidence/demo/worker-*.log (newest) may contain "feeding ... s of held agent audio"; its absence is not a failure. After
    Stop (step 7) the server log also shows "agent history ... assistant: 'Hello..." with the agent's greeting.
-7. Click #stop (it is disabled until the server returns a session id, so wait until it is enabled; if the start
+7. Stay live for 30 s after the first frame so the greeting plays, then click #stop (it is disabled until the server returns a session id, so wait until it is enabled; if the start
    failed and it never enables, kill the server by its recorded PID instead). Check `docker ps -a --filter ancestor=ojin-agora-worker:amd64` lists nothing. Then verify the Agora
    agent separately: the server log from Stop must show the agent's leave call succeeding (an httpx line for
    `.../agents/<id>/leave` with a 2xx status) and no "teardown step failed" warning; the "agent history" lines come
